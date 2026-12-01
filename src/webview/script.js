@@ -116,6 +116,16 @@
         });
     }
 
+    const thinkingHeader = document.getElementById('thinking-header');
+    if (thinkingHeader) {
+        thinkingHeader.addEventListener('click', () => {
+            const content = document.getElementById('thinking-content');
+            if (content) {
+                content.style.display = content.style.display === 'none' ? 'flex' : 'none';
+            }
+        });
+    }
+
     // [New] Drag and Drop Support for Chat
     const chatContainer = document.getElementById('chat');
     if (chatContainer) {
@@ -233,6 +243,8 @@
     const btnReset = document.getElementById('reset-cluster');
     if (btnReset) {
         btnReset.addEventListener('click', () => {
+            btnReset.innerText = 'Resetting Cluster...';
+            btnReset.disabled = true;
             vscode.postMessage({ command: 'resetCluster' });
         });
     }
@@ -419,8 +431,10 @@
     const updateTerminalStats = () => {
         const statsCommands = document.getElementById('terminal-stats-commands');
         const statsRunning = document.getElementById('terminal-stats-running');
+        const countBadge = document.getElementById('term-count-badge');
         if (statsCommands) statsCommands.textContent = `Commands: ${commandCount}`;
         if (statsRunning) statsRunning.textContent = `Running: ${runningCommands}`;
+        if (countBadge) countBadge.textContent = runningCommands > 0 ? runningCommands : commandCount;
     };
 
     const addTerminalEntry = (type, data) => {
@@ -613,8 +627,34 @@
         const d = event.data;
         if (d.type === 'status') {
             const dot = document.getElementById('status-dot');
-            dot.className = 'status-dot ' + (d.text === 'ACTIVE' ? 'active' : d.text === 'SYNERGIZING' ? 'busy' : '');
-            if (d.text === 'ACTIVE') document.getElementById('orchestrate').style.display = 'none';
+            if (dot) {
+                if (d.text === 'ACTIVE' || d.text === 'CLUSTER RESET') {
+                    dot.className = 'status-dot active';
+                } else if (d.text === 'SYNERGIZING') {
+                    dot.className = 'status-dot busy';
+                } else {
+                    dot.className = 'status-dot';
+                }
+            }
+            if (d.text === 'ACTIVE' || d.text === 'CLUSTER RESET') {
+                const orch = document.getElementById('orchestrate');
+                if (orch) orch.style.display = 'none';
+            }
+
+            if (d.text === 'CLUSTER RESET') {
+                const btnReset = document.getElementById('reset-cluster');
+                if (btnReset) {
+                    btnReset.disabled = false;
+                    btnReset.innerText = 'Reset Complete ✓';
+                    btnReset.style.borderColor = 'var(--accent-emerald, #10b981)';
+                    btnReset.style.color = 'var(--accent-emerald, #10b981)';
+                    setTimeout(() => {
+                        btnReset.innerText = 'Reset Cluster (Clear Blacklist)';
+                        btnReset.style.borderColor = '';
+                        btnReset.style.color = '';
+                    }, 2500);
+                }
+            }
         }
         if (d.type === 'agency-status') {
             // Reset all
@@ -669,33 +709,76 @@
             chatContainer.scrollTop = chatContainer.scrollHeight;
         }
         if (d.type === 'ratificationRequest') {
-            // ... handling logic ...
             vscode.postMessage({ command: 'log', text: 'Ratification request received for tool: ' + d.tool });
-            const m = addMsg("⚠️ RATIFICATION REQUIRED\nTool: " + d.tool + "\nArgs: " + d.args, 'ratification');
-            const div = document.createElement('div');
-            div.style.marginTop = '10px';
+            const chatContainer = document.getElementById('chat');
+            const card = document.createElement('div');
+            card.className = 'message ratification';
 
-            const appBtn = document.createElement('button');
-            appBtn.innerText = 'Approve';
-            appBtn.addEventListener('click', () => {
-                vscode.postMessage({ command: 'log', text: 'Ratification Approved: ' + d.id });
-                vscode.postMessage({ command: 'ratify', approved: true, id: d.id });
-                m.remove();
-            });
+            const toolName = escapeHtml(d.tool || 'unknown_tool');
+            const argsText = escapeHtml(typeof d.args === 'string' ? d.args : JSON.stringify(d.args, null, 2));
 
-            const vetoBtn = document.createElement('button');
-            vetoBtn.className = 'secondary';
-            vetoBtn.style.marginLeft = '5px';
-            vetoBtn.innerText = 'Veto';
-            vetoBtn.addEventListener('click', () => {
-                vscode.postMessage({ command: 'log', text: 'Ratification Vetoed: ' + d.id });
-                vscode.postMessage({ command: 'ratify', approved: false, id: d.id });
-                m.remove();
-            });
+            card.innerHTML = `
+                <div class="ratification-header">
+                    <div class="ratification-title">
+                        <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#f59e0b;"></span>
+                        <span>Human Veto Checkpoint</span>
+                    </div>
+                    <span class="ratification-badge">HIGH CONSEQUENCE</span>
+                </div>
+                <div class="ratification-body">
+                    <div class="ratification-meta">
+                        <span>Tool: <strong style="color:var(--text-primary);">${toolName}</strong></span>
+                        <span style="color:var(--accent-emerald);">Quorum: Verified</span>
+                    </div>
+                    <div class="ratification-command-box">
+                        <div style="display:flex; align-items:center; gap:6px; overflow-x:auto;">
+                            <span style="color:var(--accent-rose); font-weight:bold;">$</span>
+                            <span style="color:var(--text-primary);">${argsText}</span>
+                        </div>
+                    </div>
+                    <div style="font-size:11px; color:var(--text-subtle); display:flex; align-items:start; gap:4px;">
+                        <span style="color:var(--accent-amber); font-weight:bold;">⚠</span>
+                        <span>Requires explicit operator ratification or veto.</span>
+                    </div>
+                    <div class="ratification-actions">
+                        <button class="btn-approve" id="ratify-approve-${d.id}">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                            <span>Approve (↵)</span>
+                        </button>
+                        <button class="btn-veto" id="ratify-veto-${d.id}">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            <span>Veto & Halt (Esc)</span>
+                        </button>
+                    </div>
+                </div>
+            `;
 
-            div.appendChild(appBtn);
-            div.appendChild(vetoBtn);
-            m.appendChild(div);
+            chatContainer.appendChild(card);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            const approveBtn = card.querySelector(`#ratify-approve-${d.id}`);
+            const vetoBtn = card.querySelector(`#ratify-veto-${d.id}`);
+
+            const handleDecision = (approved) => {
+                vscode.postMessage({ command: 'log', text: `Ratification ${approved ? 'Approved' : 'Vetoed'}: ${d.id}` });
+                vscode.postMessage({ command: 'ratify', approved, id: d.id });
+                document.removeEventListener('keydown', keyListener);
+                card.remove();
+            };
+
+            const keyListener = (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleDecision(true);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    handleDecision(false);
+                }
+            };
+
+            document.addEventListener('keydown', keyListener);
+            approveBtn.addEventListener('click', () => handleDecision(true));
+            vetoBtn.addEventListener('click', () => handleDecision(false));
         }
         if (d.type === 'agency-log') {
             const content = document.getElementById('thinking-content');
@@ -709,7 +792,9 @@
             const entry = document.createElement('div');
             entry.className = 'log-entry';
             entry.setAttribute('data-agent', d.agent || 'System');
-            entry.innerHTML = `<strong>[${d.agent || 'System'}]</strong>: ${d.text}`;
+            const safeAgent = escapeHtml(d.agent || 'System');
+            const safeText = escapeHtml(d.text || '');
+            entry.innerHTML = `<strong>[${safeAgent}]</strong>: ${safeText}`;
             content.appendChild(entry);
             content.scrollTop = content.scrollHeight;
         }

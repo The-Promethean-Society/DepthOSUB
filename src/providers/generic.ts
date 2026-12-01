@@ -2,6 +2,7 @@ import fetch from 'node-fetch';
 import { AgnosticNode, NCPRequest, NCPResponse, NodeCapability } from '../interpreter/protocol.js';
 import { DiscoveryAgent } from '../interpreter/discovery.js';
 import { ErrorInterpreter } from '../interpreter/feedback.js';
+import { sanitizeMessages } from '../interpreter/sanitizer.js';
 
 /**
  * InterpretiveNode
@@ -17,21 +18,43 @@ export class GenericProvider implements AgnosticNode {
     private protocol: 'openai' | 'google' | 'anthropic' | 'unknown' = 'openai';
     private agent: DiscoveryAgent;
     private interpreter: ErrorInterpreter;
+    public readonly configuredModel: string;
 
-    constructor(id: string, name: string, baseUrl: string, apiKey: string) {
+    constructor(id: string, name: string, baseUrl: string, apiKey: string, configuredModel?: string) {
         this.id = id;
         this.name = name;
         this.baseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
         this.apiKey = apiKey;
+        this.configuredModel = configuredModel || (id === 'openrouter' ? 'google/gemma-2-9b-it:free' : name || id || 'default');
         this.agent = new DiscoveryAgent();
         this.interpreter = new ErrorInterpreter();
+
+        // Initial default inference capability for immediate routing
+        if (id !== 'mcp-core') {
+            this.capabilities = [{
+                type: 'inference',
+                description: this.configuredModel,
+                metadata: { context_length: 8000, rawId: this.configuredModel }
+            }];
+        }
     }
 
     async discover(): Promise<void> {
         if (!this.baseUrl) return;
-        const result = await this.agent.probe(this.baseUrl, this.apiKey);
+        const result = await this.agent.probe(this.baseUrl, this.apiKey, this.configuredModel);
         this.protocol = result.protocol === 'mcp' ? 'unknown' : (result.protocol as any);
-        this.capabilities = result.capabilities;
+        if (result.metadata?.baseUrl) {
+            this.baseUrl = result.metadata.baseUrl;
+        }
+        if (result.capabilities && result.capabilities.length > 0) {
+            this.capabilities = result.capabilities;
+        } else if (this.capabilities.length === 0 && this.id !== 'mcp-core') {
+            this.capabilities = [{
+                type: 'inference',
+                description: this.configuredModel,
+                metadata: { context_length: 8000, rawId: this.configuredModel }
+            }];
+        }
     }
 
     async execute(request: NCPRequest): Promise<NCPResponse> {
@@ -68,21 +91,51 @@ export class GenericProvider implements AgnosticNode {
     }
 
     private async callOpenAI(request: NCPRequest): Promise<NCPResponse> {
-        const modelId = request.context?.metadata?.modelId || (this.capabilities?.[0]?.description);
-        if (!modelId) throw new Error(`No model available on node ${this.name}`);
+        let modelId = request.context?.metadata?.modelId || (this.capabilities?.[0]?.description);
+        if (!modelId || modelId === 'default' || modelId === 'local-model') {
+            const realCap = this.capabilities.find(c => c.type === 'inference' && c.description !== 'default' && c.description !== 'local-model');
+            if (realCap) {
+                modelId = realCap.description;
+            } else if (!modelId) {
+                modelId = 'default';
+            }
+        }
 
-        const response = await fetch(`${this.baseUrl}/chat/completions`, {
+        // Sanitize messages to strictly comply with OpenAI Chat Completion Schema
+        const sanitizedMessages = sanitizeMessages(request.messages);
+
+        const payload = {
+            model: modelId,
+            messages: sanitizedMessages,
+            max_tokens: request.constraints?.maxTokens || 4000
+        };
+
+        let targetUrl = `${this.baseUrl}/chat/completions`;
+        let response = await fetch(targetUrl, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 ...(this.apiKey ? { "Authorization": `Bearer ${this.apiKey}` } : {})
             },
-            body: JSON.stringify({
-                model: modelId,
-                messages: request.messages,
-                max_tokens: request.constraints?.maxTokens || 4000
-            })
+            body: JSON.stringify(payload)
         });
+
+        // If 404 and baseUrl does not end with /v1, try appending /v1 (e.g. for custom inference nodes like http://127.0.0.1:1234)
+        if (response.status === 404 && !this.baseUrl.endsWith('/v1')) {
+            targetUrl = `${this.baseUrl}/v1/chat/completions`;
+            const retryRes = await fetch(targetUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...(this.apiKey ? { "Authorization": `Bearer ${this.apiKey}` } : {})
+                },
+                body: JSON.stringify(payload)
+            });
+            if (retryRes.ok) {
+                this.baseUrl = `${this.baseUrl}/v1`;
+                response = retryRes;
+            }
+        }
 
         if (!response.ok) {
             const error = await response.text();
@@ -104,13 +157,15 @@ export class GenericProvider implements AgnosticNode {
         const modelId = request.context?.metadata?.modelId || (this.capabilities?.[0]?.description);
         const url = `${this.baseUrl}/models/${modelId}:generateContent?key=${this.apiKey}`;
 
+        const sanitizedMessages = sanitizeMessages(request.messages);
+
         const response = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                contents: request.messages.map((m: any) => ({
+                contents: sanitizedMessages.map((m: any) => ({
                     role: m.role === 'user' ? 'user' : 'model',
-                    parts: [{ text: m.content }]
+                    parts: [{ text: m.content || '(empty)' }]
                 }))
             })
         });

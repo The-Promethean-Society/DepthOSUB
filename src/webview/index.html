@@ -5,33 +5,60 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; img-src {{cspSource}} https:; style-src {{cspSource}} 'unsafe-inline'; script-src 'nonce-{{nonce}}' {{cspSource}}; connect-src 'none';">
-    <link href="{{styleUri}}" rel="stylesheet">
+        content="default-src 'none'; img-src {{cspSource}} https:; style-src {{cspSource}} 'unsafe-inline' https:; script-src 'nonce-{{nonce}}' {{cspSource}}; font-src {{cspSource}} https:; connect-src 'none';">
+    <link href="style.css" rel="stylesheet">
 </head>
 
 <body>
     <div class="tabs">
         <div class="tab active" data-tab="chat">CHAT</div>
-        <div class="tab" data-tab="terminal">TERMINAL</div>
-        <div class="tab" data-tab="settings">SETTINGS</div>
+        <div class="tab" data-tab="terminal">TERMINAL <span class="tab-badge" id="term-count-badge">0</span></div>
+        <div class="tab" data-tab="settings">CONFIG</div>
     </div>
 
+    <!-- CHAT VIEW -->
     <div id="chat-view" class="view active">
         <div class="header">
-            <h1>BRIDGE</h1>
-            <div id="status-dot" class="status-dot"></div>
+            <h1>DEPTHOS<span>.BRIDGE</span></h1>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <div id="status-dot" class="status-dot active"></div>
+            </div>
         </div>
+
+        <!-- MULTI-AGENT TELEMETRY SUBSTRATE BAR -->
+        <div class="status-bar">
+            <span class="status-bar-label">Ensemble:</span>
+            <div class="agent-rail">
+                <div class="agent-indicator" data-agent="Strategist"><span class="dot"></span><span>Strategist</span></div>
+                <div class="agent-indicator" data-agent="Artisan"><span class="dot"></span><span>Artisan</span></div>
+                <div class="agent-indicator" data-agent="Sentinel"><span class="dot"></span><span>Sentinel</span></div>
+                <div class="agent-indicator" data-agent="Researcher"><span class="dot"></span><span>Researcher</span></div>
+            </div>
+        </div>
+
         <div class="chat-container" id="chat">
-            <div class="message bridge">🌌 Constitutional link established.</div>
+            <div class="message bridge">🌌 Agnostic Core Online. Listening to the Cluster.</div>
         </div>
-        <div style="margin-top: 10px; text-align:center;">
-            <button id="orchestrate">Initialize Orchestration</button>
+
+        <!-- EXPANDABLE ENSEMBLE INTERNAL MONOLOGUE -->
+        <div id="thinking-container">
+            <div id="thinking-header">
+                <span>⚡ ENSEMBLE INTERNAL MONOLOGUE</span>
+                <span style="color:var(--accent-emerald); font-size:9px;">ACTIVE</span>
+            </div>
+            <div id="thinking-content"></div>
+        </div>
+
+        <div style="margin-top: 4px; text-align:center; display: flex; flex-direction: column; gap: 6px;">
+            <button id="orchestrate" class="primary" style="display:none;">Initialize Orchestration</button>
+            <button id="open-canvas" class="secondary" style="font-size:11px; font-family:var(--font-mono);">Open Visual Canvas ↗</button>
         </div>
     </div>
 
+    <!-- TERMINAL VIEW -->
     <div id="terminal-view" class="view">
         <div class="header">
-            <h1>TERMINAL MONITOR</h1>
+            <h1>TERMINAL<span>.MONITOR</span></h1>
             <div class="terminal-controls">
                 <button id="clear-terminal" class="icon-btn" title="Clear Terminal">🗑️</button>
                 <button id="toggle-autoscroll" class="icon-btn active" title="Auto-scroll">📜</button>
@@ -43,41 +70,94 @@
         </div>
         <div class="terminal-container" id="terminal-output">
             <div class="terminal-welcome">
-                <div class="terminal-icon">⚡</div>
-                <div class="terminal-welcome-text">Terminal Monitor Ready</div>
-                <div class="terminal-welcome-subtext">Command execution will appear here</div>
+                <div style="font-size:1.8rem; margin-bottom:8px; opacity:0.3;">⚡</div>
+                <div style="font-weight:600; margin-bottom:4px;">Terminal Monitor Ready</div>
+                <div style="font-size:10px; opacity:0.6;">Command execution telemetry will appear here</div>
             </div>
+        </div>
+        <div class="terminal-input-row">
+            <span class="terminal-prompt">$</span>
+            <input type="text" id="terminal-input" placeholder="Enter manual command...">
         </div>
     </div>
 
+    <!-- SETTINGS VIEW -->
     <div id="settings-view" class="view">
         <div class="settings-group">
             <div class="setting-item">
                 <span class="setting-label">API Key (OpenRouter)</span>
-                <input type="password" id="api-key" value="{{apiKey}}" placeholder="sk-or-v1-...">
+                <input type="password" id="openRouterApiKey" value="{{apiKey}}" placeholder="sk-or-v1-...">
             </div>
+            <div class="setting-item">
+                <span class="setting-label">Google AI Key</span>
+                <input type="password" id="googleAiApiKey" placeholder="AIza...">
+            </div>
+            <div class="setting-item">
+                <span class="setting-label">Groq API Key</span>
+                <input type="password" id="groqApiKey" placeholder="gsk_...">
+            </div>
+            <div class="setting-item">
+                <span class="setting-label">Ollama URL</span>
+                <input type="text" id="ollamaUrl" placeholder="http://localhost:11434">
+            </div>
+
+            <div class="setting-item">
+                <span class="setting-label">CUSTOM INFERENCE NODES</span>
+                <div id="custom-nodes-list" class="pref-container"></div>
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                    <input type="text" id="node-name" placeholder="Name" style="flex:2;">
+                    <input type="text" id="node-url" placeholder="URL" style="flex:3;">
+                    <input type="password" id="node-key" placeholder="Key" style="flex:2;">
+                    <button id="add-node-btn" class="secondary">+</button>
+                </div>
+            </div>
+
             <div class="setting-item">
                 <span class="setting-label">Ratification Scale: <span id="rat-val">{{ratification}}</span></span>
                 <input type="range" id="ratification-range" min="0" max="10" value="{{ratification}}">
             </div>
-            <div class="setting-item" style="margin-top: 10px;">
+
+            <div class="setting-item">
                 <span class="setting-label">Permissions</span>
-                <div class="toggle-row"><span>Terminal/CLI</span><input type="checkbox" id="perm-cli" {{permCli}}></div>
-                <div class="toggle-row"><span>Browser Access</span><input type="checkbox" id="perm-browser"
-                        {{permBrowser}}></div>
-                <div class="toggle-row"><span>Auth & Secrets</span><input type="checkbox" id="perm-auth" {{permAuth}}>
-                </div>
-                <div class="toggle-row"><span>File System</span><input type="checkbox" id="perm-fs" {{permFs}}></div>
+                <div class="toggle-row"><span>Terminal / CLI Execution</span><input type="checkbox" id="perm-cli" {{permCli}}></div>
+                <div class="toggle-row"><span>Browser Automation</span><input type="checkbox" id="perm-browser" {{permBrowser}}></div>
+                <div class="toggle-row"><span>Auth & Secrets Access</span><input type="checkbox" id="perm-auth" {{permAuth}}></div>
+                <div class="toggle-row"><span>File System Modifications</span><input type="checkbox" id="perm-fs" {{permFs}}></div>
+            </div>
+
+            <div class="setting-item">
+                <span class="setting-label">Terminal Target</span>
+                <select id="terminal-target">
+                    <option value="bridge">Bridge Terminal (Isolated)</option>
+                    <option value="native">Native Terminal (Visible)</option>
+                    <option value="both">Both (Synced Output)</option>
+                </select>
+            </div>
+
+            <div style="margin-top: 10px;">
+                <button id="reset-cluster" class="secondary" style="width: 100%;">Reset Cluster (Clear Blacklist)</button>
             </div>
         </div>
     </div>
 
-    <div class="input-area">
-        <input type="text" id="input" placeholder="Query ensemble...">
-        <button id="ask-btn">Ask</button>
+    <!-- BOTTOM DEDICATED COMPOSER & DIAGNOSTIC DOCK -->
+    <div class="footer-dock">
+        <div id="attachment-preview" class="attachment-preview"></div>
+        <div class="input-area">
+            <button id="attach-btn" title="Attach file/folder/media">+</button>
+            <input type="text" id="input" placeholder="Query constitutional ensemble...">
+            <button id="ask-btn">Send</button>
+        </div>
+        <div class="diagnostic-lane">
+            <div class="diagnostic-lane-left">
+                <span style="display:inline-block; width:5px; height:5px; border-radius:50%; background:var(--accent-emerald);"></span>
+                <span>DepthOS Agnostic v5.3.2</span>
+            </div>
+            <div class="diagnostic-lane-right">
+                <span>Quorum: secp256r1</span>
+            </div>
+        </div>
     </div>
-
-    <div class="diagnostic">DepthOS v5.0.0</div>
 
     <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
 </body>
