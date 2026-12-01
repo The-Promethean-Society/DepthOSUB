@@ -38,3 +38,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/vision.md](docs/vision.md) for 
 
 ---
 **LVHLLC | The Promethean Network State**
+
+
+[![Depthos Bridge MCP server](https://mcprush.com/badge/depthos-bridge-mcp/card.svg)](https://mcprush.com/to/depthos-bridge-mcp?ref=badge)
