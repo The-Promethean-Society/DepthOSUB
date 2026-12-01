@@ -1,0 +1,12 @@
+.snapshots/
+.kombai/
+.depthos/
+src_backup_pre_refactor/
+src/**/*.bak*
+Contributing Docs/
+docs/
+scripts/
+scratch pad
+deploy.sh
+index.html
+*.vsix

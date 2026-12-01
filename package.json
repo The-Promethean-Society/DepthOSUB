@@ -1,9 +1,9 @@
 {
   "name": "depthos-bridge",
-  "version": "5.3.2",
+  "version": "5.3.3",
   "type": "module",
   "displayName": "DepthOS Bridge",
-  "description": "Constitutional Polyphonic Bridge for Universal IDEs. Orchestrate model-agnostic expert teams grounded in truth.",
+  "description": "Constitutional Polyphonic Bridge for Universal IDEs. Orchestrate model-agnostic expert teams grounded in truth. mcprush.com-eec151162c4891596d7c0cc2",
   "publisher": "LVHLLC",
   "repository": {
     "type": "git",
